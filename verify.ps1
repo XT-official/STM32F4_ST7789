@@ -97,6 +97,10 @@ Check "字模按【列】扫描: p[j]=第j列, bit(i)=第i行" (
     ($c -match 'b & \(1U << i\)') -and -not ($c -match '1U << \(7U - i\)'))
 Check "字符窗口 8x8 与列扫描一致 (x..x+7 / y..y+7)" (
     $c -match 'lcd_set_window\(x, y, \(unsigned short\)\(x \+ 7U\), \(unsigned short\)\(y \+ 7U\)\)')
+$pcBody = [regex]::Match($c, 'static void lcd_put_char[\s\S]*?\n\}').Value
+Check "像素发射为【行优先】(外层 i=行, 内层 j=列) 防字符被转置" (
+    ($pcBody -match 'for \(i = 0U?; i < 8U; i\+\+\)[\s\S]*?for \(j = 0U?; j < 8U; j\+\+\)') -and
+    -not ($pcBody -match 'for \(j = 0U?; j < 8U; j\+\+\)[\s\S]*?for \(i = 0U?; i < 8U; i\+\+\)'))
 Check "字符越界保护回退 '?'" ($c -match "if \(c < 0x20U \|\| c > 0x5FU\)")
 Check "填充/字符绘制有屏幕边界检查" (($c -match 'x \+ w > 240U') -and ($c -match 'x \+ 8U > 240U'))
 

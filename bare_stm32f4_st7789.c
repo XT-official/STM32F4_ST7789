@@ -299,13 +299,15 @@ static void lcd_put_char(unsigned short x, unsigned short y, unsigned char ch,
     }
     p = font_8x8 + (unsigned int)(c - 0x20U) * 8U;
 
-    /* 本字库是「列优先」点阵：每个字节 = 屏幕上的一列，bit0 = 最上面一行。
-       而 LCD 窗口数据是「按行、从左到右」扫的，所以必须外层走列、内层走行，
-       不能按行去读表，否则字符会整体转置、显示成乱码。 */
+    /* 本字库是「列优先」点阵：每个字节 = 屏幕上的一列（p[j] 是第 j 列），bit i = 第 i 行。
+       但 ST7789 的 RAMWR 是「按行、一行从左到右」逐点填的：
+       第 k 个像素落在 行 = k/宽、列 = k%宽。
+       所以必须外层走「行」、内层走「列」，让第 k 个像素的 k = i*8 + j 对上 (行 i, 列 j)。
+       写成外层走列、内层走行的话，字符会被整体转置（H 变成横躺的工字形）。 */
     lcd_set_window(x, y, (unsigned short)(x + 7U), (unsigned short)(y + 7U));
-    for (j = 0; j < 8U; j++) {                 /* j：第 j 列（一个字节一列） */
-        unsigned char b = p[j];
-        for (i = 0; i < 8U; i++) {             /* i：该列里的第 i 行，bit0 在上 */
+    for (i = 0; i < 8U; i++) {                 /* i：第 i 行（字库里是 bit 序号） */
+        for (j = 0; j < 8U; j++) {             /* j：第 j 列（字库里是一个字节） */
+            unsigned char b = p[j];
             unsigned short c16 = (b & (1U << i)) ? fg : bg;
             lcd_data((unsigned char)(c16 >> 8));
             lcd_data((unsigned char)(c16 & 0xFF));
