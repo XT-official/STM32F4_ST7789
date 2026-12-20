@@ -31,6 +31,15 @@ USART1：PA9(TX) → USB-TTL 的 RX，PA10(RX) ← USB-TTL 的 TX，GND 共地�
 
 ## 编译（需要 arm-none-eabi-gcc）
 
+Windows 上没有现成的，得先装工具链（任选一个）：
+
+- 官方 **ARM GNU Toolchain**：`developer.arm.com/downloads/-/arm-gnu-toolchain-downloads`，下 `arm-gnu-toolchain-…-mingw-w64-i686-arm-none-eabi.exe`
+- 或者 **xPack GNU Arm Embedded**：体积小一点
+
+装完把 `<安装目录>\bin`（里面有 `arm-none-eabi-gcc.exe`）加进 PATH，开个新终端 `arm-none-eabi-gcc --version` 能出版本号就算成了。
+
+然后：
+
 ```powershell
 make            # 产出 firmware.elf / firmware.bin
 make clean
@@ -71,7 +80,20 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 3. **SPI 用模式 3（CPOL=1, CPHA=1）+ 软件 NSS（SSM=1, SSI=1）**：SSI 必须置 1，否则 NSS 浮空会触发 MODF 把 SPI 关掉。
 4. **别拿 Windows 的 gcc 直接编译运行**：文件里的 `0x40023800` 这类是 STM32 外设地址，
    在 PC 上访问非法地址会立刻崩（退出码 `3221225477` = 0xC0000005 访问违规）。这个是给板子跑固件的。
-5. **全屏填充耗时**：240×240×2 字节约 115KB，SPI 8MHz 下大约 0.12 秒。
+5. **全屏填充耗时**：240×240×2 = 115200 字节，SPI 8MHz 光传数据就要约 0.12 秒；
+   但因为现在每发一个字节都会翻一次 CS（`lcd_data` 里），加上函数调用和 GPIO 开销，
+   实际大约 **0.2~0.4 秒**。想更快就把 CS 拉低一次、连续写完整个窗口再拉高。
+
+## 上板后颜色不对怎么办
+
+不同批次的 ST7789 模组，这两个设置可能不一样，文件开头有两个宏专门留给你改：
+
+| 现象 | 改哪个 | 怎么改 |
+|------|--------|--------|
+| 红蓝互换（本该红的显示成蓝） | `ST7789_MADCTL` | `0x00` 改成 `0x08` |
+| 底色发白、黑白反了 | `ST7789_INVERSION` | `1` 改成 `0`（用 INVOFF 0x20 代替 INVON 0x21） |
+
+改完重新 `make` 烧进去就行，只动这两行，别的地方不用碰。
 
 ## 许可
 

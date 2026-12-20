@@ -126,10 +126,11 @@ _Static_assert(sizeof(font_8x8) == 64U * 8U, "font_8x8 must be 64 chars x 8 byte
 static void delay_ms(unsigned int ms)
 {
     while (ms--) {
-        SYST_RVR = (HCLK_HZ / 1000U) - 1U;   /* 16000 - 1 */
-        SYST_CVR = 0U;
-        SYST_CSR = 0x05U;                     /* ENABLE | CLKSOURCE */
-        while (!(SYST_CSR & (1U << 16)))      /* 等 COUNTFLAG */
+        SYST_CSR = 0U;                        /* 先停计数器：RVR 要在停的时候改才最稳 */
+        SYST_RVR = (HCLK_HZ / 1000U) - 1U;    /* 16000 - 1 = 1ms */
+        SYST_CVR = 0U;                        /* 写 CVR 会同时清掉 COUNTFLAG */
+        SYST_CSR = 0x05U;                     /* ENABLE | CLKSOURCE(HCLK) */
+        while (!(SYST_CSR & (1U << 16)))      /* 等 COUNTFLAG 置位 */
             ;
     }
     SYST_CSR = 0U;
@@ -330,7 +331,12 @@ static void clock_init(void)
 {
     RCC_AHB1ENR |= (1U << 0U) | (1U << 1U);    /* GPIOA, GPIOB */
     RCC_APB2ENR |= (1U << 12U) | (1U << 4U);   /* SPI1, USART1 */
-    (void)RCC_APB2ENR;                         /* 读回一次，确保时钟已生效 */
+
+    /* RM0090：置位时钟使能后要过 2 个 APB 周期，对应外设的寄存器才真正可写。
+       只读一次 RCC 寄存器其实不算屏障，这里连读两次，把这段时间留出来
+       （寄存器是 volatile，读操作不会被编译器优化掉）。 */
+    (void)RCC_AHB1ENR;
+    (void)RCC_APB2ENR;
 }
 
 static void gpio_init(void)
@@ -364,10 +370,10 @@ static void spi_init(void)
 {
     /* 先关 SPE 再配置；SSM=1, SSI=1 防 NSS 浮空触发 MODF
        MSTR=1，BR=000(fPCLK/2=8MHz)，CPOL=1, CPHA=1 -> 模式 3 */
-    SPI1_CR1 = 0U;
+    SPI1_CR1 = 0U;                             /* 先关 SPE，配置期间不启动传输 */
     SPI1_CR1 = (1U << 9U) | (1U << 8U) | (1U << 6U) |
                (1U << 2U) | (1U << 1U) | (1U << 0U);
-    (void)SPI1_CR1;
+                                               /* SSM|SSI|SPE|MSTR|CPOL|CPHA */
 }
 
 static void uart_init(void)
