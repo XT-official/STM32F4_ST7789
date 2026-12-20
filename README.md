@@ -13,7 +13,7 @@
 | `startup_stm32f407.s` | 启动汇编：中断向量表（16 系统项 + 82 个 IRQ）+ Reset_Handler（搬 .data、清 .bss、跳 main） |
 | `stm32f407.ld` | 链接脚本：FLASH 1MB / RAM 128KB / CCM 64KB，栈顶 `_estack = 0x20020000` |
 | `Makefile` | 编译脚本（`arm-none-eabi-gcc`） |
-| `verify.ps1` | 静态自检脚本：50+ 项寄存器地址/位定义/向量表/链接符号检查，不用上板就能跑 |
+| `verify.ps1` | 静态自检脚本：58 项寄存器地址/位定义/向量表/链接符号检查，不用上板就能跑 |
 | `LICENSE` | MIT |
 
 ## 接线
@@ -41,17 +41,29 @@ Windows 上没有现成的，得先装工具链（任选一个）：
 然后：
 
 ```powershell
-make            # 产出 firmware.elf / firmware.bin
-make clean
+make            # 产出 firmware.elf / firmware.bin，中间会有两个 .o
+make clean      # 连 .o 一起删掉
 ```
 
-或者手动：
+或者手动（注意分两步：C 和汇编用的旗标不一样，混在一起汇编器会抱怨）：
 
 ```powershell
-arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c11 -Os -g3 -Wall -Wextra `
-  -ffreestanding -fno-common -fno-builtin -nostdlib -ffunction-sections -fdata-sections `
-  bare_stm32f4_st7789.c startup_stm32f407.s -T stm32f407.ld `
-  -Wl,-Map=firmware.map -Wl,--gc-sections -nostdlib -o firmware.elf
+# 1) 编译 C
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c11 -Os -g3 `
+  -Wall -Wextra -Wconversion -Wshadow -Wpedantic -Werror `
+  -ffreestanding -fno-common -fno-builtin -ffunction-sections -fdata-sections `
+  -c bare_stm32f4_st7789.c -o bare_stm32f4_st7789.o
+
+# 2) 编译汇编（不要带 -std / -Wconversion 那些）
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft `
+  -c startup_stm32f407.s -o startup_stm32f407.o
+
+# 3) 链接
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft `
+  bare_stm32f4_st7789.o startup_stm32f407.o `
+  -T stm32f407.ld -Wl,-Map=firmware.map -Wl,--gc-sections -nostdlib -o firmware.elf
+
+# 4) 转 bin
 arm-none-eabi-objcopy -O binary firmware.elf firmware.bin
 ```
 
@@ -83,6 +95,11 @@ powershell -ExecutionPolicy Bypass -File .\verify.ps1
 5. **全屏填充耗时**：240×240×2 = 115200 字节，SPI 8MHz 光传数据就要约 0.12 秒；
    但因为现在每发一个字节都会翻一次 CS（`lcd_data` 里），加上函数调用和 GPIO 开销，
    实际大约 **0.2~0.4 秒**。想更快就把 CS 拉低一次、连续写完整个窗口再拉高。
+6. **C 和汇编的编译旗标不能混**：`-std=c11`、`-Wconversion`、`-Wshadow`、`-Wpedantic` 这些对
+   `arm-none-eabi-as` 没意义，把 `.c` 和 `.s` 塞进同一条 gcc 命令、共用一套 CFLAGS 时，
+   汇编器会刷一排 "option … is valid for C/ObjC but not for assembler" 的警告。
+   Makefile 里已经拆成 `CFLAGS`（带 `-Werror`）和 `ASFLAGS`（只留 `-mcpu/-mthumb/-mfloat-abi`），
+   `.c`、`.s` 各自编成 `.o` 再链接。
 
 ## 上板后颜色不对怎么办
 

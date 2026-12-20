@@ -114,7 +114,7 @@ g_pfnVectors:
     .size g_pfnVectors, . - g_pfnVectors
 
 /* ---------------- Reset_Handler：搬运 .data，清 .bss，跳 main ---------------- */
-    .section .text.Reset_Handler
+    .section .text.Reset_Handler,"ax",%progbits
     .weak Reset_Handler
     .type Reset_Handler, %function
 Reset_Handler:
