@@ -1,0 +1,18 @@
+# 编译产物
+firmware.elf
+firmware.bin
+firmware.hex
+firmware.map
+*.o
+*.d
+
+# Windows 上误编译出来的 PC 可执行文件（裸机代码不能当 PC 程序跑）
+*.exe
+bare_stm32f4_st7789.pdb
+
+# 编辑器 / 系统垃圾
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*
